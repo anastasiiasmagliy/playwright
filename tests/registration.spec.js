@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
+import { RegistrationPage } from "../pages/RegistrationPage.js";
 
 test.describe("Registration", () => {
-  let registerButton;
-  let errorMessage;
+  let registrationPage;
 
   const name = "Anastasiia";
   const lastName = "Smith";
@@ -14,158 +14,108 @@ test.describe("Registration", () => {
   const invalidLastName = "12345";
   const invalidPassword = "abc";
 
-  const fields = [
-    "#signupName",
-    "#signupLastName",
-    "#signupEmail",
-    "#signupPassword",
-    "#signupRepeatPassword",
-  ];
+  const validUser = {
+  name: "Anastasiia",
+  lastName: "Smith",
+  email: `aqa-anastasiia-${Date.now()}@test.com`,
+  password: "Test12345",
+  repeatPassword: "Test12345",
+};
+
+const emptyFields = [
+  { field: "name", title: "Name" },
+  { field: "lastName", title: "Last Name" },
+  { field: "email", title: "Email" },
+  { field: "password", title: "Password" },
+  { field: "repeatPassword", title: "Re-enter password" },
+];
 
   test.beforeEach(async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "Sign up" }).click();
-
-    registerButton = page.getByRole("button", {
-      name: "Register",
-      exact: true,
-    });
-
-    errorMessage = page.locator(".invalid-feedback");
-
-    await expect(page.locator(".modal-content")).toBeVisible();
-    await expect(page.locator(".modal-content")).toContainText("Registration");
+    registrationPage = new RegistrationPage(page);
+    await registrationPage.open();
+    await registrationPage.openRegistrationModal();
+    await expect(registrationPage.registrationModal).toBeVisible();
+    await expect(registrationPage.registrationModal).toContainText(
+      "Registration",
+    );
   });
 
   test("Successful registration", async ({ page }) => {
-    await page.locator("#signupName").fill(name);
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupEmail").fill(email);
-    await page.locator("#signupPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-    await expect(registerButton).toBeEnabled();
-    await registerButton.click();
-    await expect(page).toHaveURL("/panel/garage");
+  await registrationPage.fillForm(validUser);
+  await expect(registrationPage.registerButton).toBeEnabled();
+  await registrationPage.registerFinish();
+  await expect(page).toHaveURL("/panel/garage");
+});
+
+  test("Passwords do not match", async () => {
+    await registrationPage.fillName(name);
+    await registrationPage.fillLastName(lastName);
+    await registrationPage.fillEmail(email);
+    await registrationPage.fillPassword(validPassword);
+    await registrationPage.fillRepeatedPassword(differentPassword);
+    await registrationPage.signupRepeatPasswordInput.blur();
+    await expect(registrationPage.errorMessage).toBeVisible();
+    await expect(registrationPage.errorMessage).toContainText(
+      "Passwords do not match",
+    );
+    await expect(registrationPage.registerButton).toBeDisabled();
   });
 
-  test("Passwords do not match", async ({ page }) => {
-    await page.locator("#signupName").fill(name);
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupEmail").fill(email);
-    await page.locator("#signupPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").fill(differentPassword);
-    await page.locator("#signupRepeatPassword").blur();
-    await expect(errorMessage).toBeVisible();
-    await expect(errorMessage).toContainText("Passwords do not match");
-    await expect(registerButton).toBeDisabled();
+  for (const item of emptyFields) {
+  test(`Register button is disabled when ${item.title} is empty`, async () => {
+    await registrationPage.fillForm({
+      ...validUser,
+      [item.field]: "",
+    });
+
+    await expect(registrationPage.registerButton).toBeDisabled();
+  });
+}
+
+  test("Invalid email validation", async () => {
+    await registrationPage.fillName(name);
+    await registrationPage.fillLastName(lastName);
+    await registrationPage.fillEmail(invalidEmail);
+    await registrationPage.emailInput.blur();
+    await registrationPage.fillPassword(validPassword);
+    await registrationPage.fillRepeatedPassword(validPassword);
+
+    await expect(registrationPage.errorMessage).toBeVisible();
+    await expect(registrationPage.errorMessage).toContainText(
+      "Email is incorrect",
+    );
+    await expect(registrationPage.registerButton).toBeDisabled();
   });
 
-  test("Register button is disabled when Name is empty", async ({ page }) => {
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupEmail").fill(email);
-    await page.locator("#signupPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-    await expect(page.locator("#signupName")).toBeEmpty();
+  test("Name contains Cyrillic characters", async () => {
+    await registrationPage.fillName(invalidName);
+    await registrationPage.nameInput.blur();
 
-    await expect(registerButton).toBeDisabled();
+    await registrationPage.fillLastName(lastName);
+    await registrationPage.fillEmail(email);
+    await registrationPage.fillPassword(validPassword);
+    await registrationPage.fillRepeatedPassword(validPassword);
+
+    await expect(registrationPage.errorMessage).toBeVisible();
+    await expect(registrationPage.errorMessage).toContainText(
+      "Name is invalid",
+    );
+    await expect(registrationPage.registerButton).toBeDisabled();
   });
 
-  test("Register button is disabled when Last Name is empty", async ({
-    page,
-  }) => {
-    await page.locator("#signupName").fill(name);
-    await page.locator("#signupEmail").fill(email);
-    await page.locator("#signupPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-    await expect(page.locator("#signupLastName")).toBeEmpty();
-
-    await expect(registerButton).toBeDisabled();
-  });
-
-  test("Register button is disabled when Email is empty", async ({ page }) => {
-    await page.locator("#signupName").fill(name);
-
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-    await expect(page.locator("#signupEmail")).toBeEmpty();
-
-    await expect(registerButton).toBeDisabled();
-  });
-
-  test("Register button is disabled when Password is empty", async ({
-    page,
-  }) => {
-    await page.locator("#signupName").fill(name);
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupEmail").fill(email);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").blur();
-
-    await expect(page.locator("#signupPassword")).toBeEmpty();
-
-    await expect(errorMessage).toBeVisible();
-    await expect(errorMessage).toContainText("Passwords do not match");
-
-    await expect(registerButton).toBeDisabled();
-  });
-
-  test("Register button is disabled when Re-enter password is empty", async ({
-    page,
-  }) => {
-    await page.locator("#signupName").fill(name);
-
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupEmail").fill(email);
-    await page.locator("#signupPassword").fill(validPassword);
-    await expect(page.locator("#signupRepeatPassword")).toBeEmpty();
-
-    await expect(registerButton).toBeDisabled();
-  });
-
-  test("Invalid email validation", async ({ page }) => {
-    await page.locator("#signupName").fill(name);
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupEmail").fill(invalidEmail);
-    await page.locator("#signupEmail").blur();
-    await page.locator("#signupPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-
-    await expect(errorMessage).toBeVisible();
-    await expect(errorMessage).toContainText("Email is incorrect");
-    await expect(registerButton).toBeDisabled();
-  });
-
-  test("Name contains Cyrillic characters", async ({ page }) => {
-    await page.locator("#signupName").fill(invalidName);
-    await page.locator("#signupName").blur();
-
-    await page.locator("#signupLastName").fill(lastName);
-    await page.locator("#signupEmail").fill(email);
-    await page.locator("#signupPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-
-    await expect(errorMessage).toBeVisible();
-    await expect(errorMessage).toContainText("Name is invalid");
-    await expect(registerButton).toBeDisabled();
-  });
-
-  test("All invalid fields have a red border", async ({ page }) => {
+  test("All invalid fields have a red border", async () => {
     const errorBorderColor = "rgb(220, 53, 69)";
 
-    await page.locator("#signupName").fill(invalidName);
-    await page.locator("#signupLastName").fill(invalidLastName);
-    await page.locator("#signupEmail").fill(invalidEmail);
-    await page.locator("#signupPassword").fill(invalidPassword);
-    await page.locator("#signupRepeatPassword").fill(validPassword);
-    await page.locator("#signupRepeatPassword").blur();
+    await registrationPage.fillName(invalidName);
+    await registrationPage.fillLastName(invalidLastName);
+    await registrationPage.fillEmail(invalidEmail);
+    await registrationPage.fillPassword(invalidPassword);
+    await registrationPage.fillRepeatedPassword(validPassword);
+    await registrationPage.signupRepeatPasswordInput.blur();
 
-    for (const field of fields) {
-      await expect(page.locator(field)).toHaveCSS(
-        "border-color",
-        errorBorderColor,
-      );
+    for (const field of registrationPage.fields) {
+      await expect(field).toHaveCSS("border-color", errorBorderColor);
     }
-    await expect(registerButton).toBeDisabled();
+    await expect(registrationPage.registerButton).toBeDisabled();
   });
 });
